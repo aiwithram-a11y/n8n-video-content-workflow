@@ -1,0 +1,8 @@
+# macOS
+.DS_Store
+
+# Credential files
+*.pem
+*.key
+
+# n8n can import the workflow JSON, no need for other formats
