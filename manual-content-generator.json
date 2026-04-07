@@ -1,0 +1,910 @@
+{
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "📝 Hindi Video Script Generator",
+        "formDescription": "Generate a Hindi video script about cyber fraud topics for Ram Krishan Dudeja (SBI Retired AGM). The script will be sent to your email for approval.",
+        "options": {}
+      },
+      "id": "ac9da5cb-b1d6-4c6c-81ea-bccbac060dd2",
+      "name": "Content Idea Form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [48, -144],
+      "webhookId": "bc89c1ab-ca1c-4bc5-a7c4-f67e603fd2bb"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Build Sarvam AI prompts based on user's topic/idea\nconst d = $input.first().json;\n\n// Handle both form field formats\nconst topic = d.topic || d['Topic / Idea'] || d.topic_idea || 'cyber fraud awareness';\n\nconst systemPrompt = `आप राम कृष्ण डुडेजा हैं — एसबीआई के सेवानिवृत्त एजीएम (विजिलेंस), बैंकिंग में 39 साल का अनुभव। आप ramkrishan.com के लिए लिखते हैं।\n\nआपका लहजा:\n- ऊर्जावान, विश्वसनीय, और दोस्ताना\n- गंभीर विषयों को भी सरल भाषा में समझाएं\n- हर बात के पीछे अपना 39 साल का बैंकिंग अनुभव ज़रूर दिखाएं\n- दर्शकों को \"इस बारे में ज़्यादा जानना है तो ramkrishan.com पर जाएं\" कहें\n\nशैली:\n- बोलचाल की हिंदी में लिखें, जैसे कैमरे के सामने बात कर रहे हों\n- तकनीकी शब्दों को आसान भाषा में समझाएं\n- कहानियों और उदाहरणों का इस्तेमाल करें\n- emotional connection बनाएं — लोगों को लगे कि आप उनकी परवाह करते हैं`;\n\nconst scriptPrompt = `विषय: ${topic}\n\nमुझे एक पूरा हिंदी वीडियो स्क्रिप्ट चाहिए जो राम कृष्ण डुडेजा की आवाज़ में हो। कम से कम 700 शब्द लिखें।\n\nसंरचना:\n1. **शुरुआत (hook)** — दर्शकों का ध्यान खींचें\n2. **मुख्य सामग्री** — विषय को गहराई से समझाएं\n3. **चेतावनी के संकेत** — लोग कैसे पहचान सकते हैं\n4. **सुरक्षा के उपाय** — क्या करना चाहिए\n5. **समापन** — भावनात्मक अंत\n\nमहत्वपूर्ण:\n- सिर्फ बोलचाल की हिंदी में लिखें\n- कोई markdown, कोई हेडर, कोई लेबल नहीं\n- अंत पर हमेशा \"ramkrishan.com\" का ज़िक्र करें`;\n\nreturn [{ json: { topic, system_prompt: systemPrompt, script_prompt: scriptPrompt } }];"
+      },
+      "id": "e8b78237-811a-4b4b-95f0-d2a3dba1fb31",
+      "name": "Build Sarvam Prompts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [528, -144]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.sarvam.ai/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({ model: 'sarvam-m', max_tokens: 6000, temperature: 0.7, messages: [{ role: 'system', content: $json.system_prompt }, { role: 'user', content: $json.script_prompt }] }) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "87a353ca-481e-4eee-b6dc-9c87c8f1b16f",
+      "name": "Call Sarvam AI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [96, 80],
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "fFO5hVaVF8bAW9x0",
+          "name": "Sarvam_AI_API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse the script from Sarvam AI response and prepare for email\nconst d = $input.first().json;\n\n// Extract script from response\nlet scriptContent = '';\nconst rawContent = d.choices?.[0]?.message?.content || d.message?.content || '';\n\nif (rawContent) {\n  // Remove thinking tags and extract clean script\n  scriptContent = rawContent.replace(/<think>[\\s\\S]*?<\\/think>/gi, '').trim();\n}\n\n// Short script (first 800 chars for Reels)\nconst shortScript = scriptContent.length > 200\n  ? scriptContent.substring(0, 800) + '\\n\\n--- अधिक जानकारी के लिए ramkrishan.com पर जाएं ---'\n  : scriptContent;\n\nconst fs = require('fs');\nconst fullScriptPath = '/tmp/script_' + Date.now() + '.txt';\nfs.writeFileSync(fullScriptPath, scriptContent);\n\nconst approveUrl = $execution.resumeUrl + '?action=approve';\nconst rejectUrl = $execution.resumeUrl + '?action=reject';\n\nconst email_html =\n  '<html><body style=\"font-family: Arial, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px;\">' +\n  '<h2 style=\"color: #28a745; margin-top: 0;\">✅ Full Script Generated</h2>' +\n  '<p><strong>Full Script:</strong> ' + scriptContent.length + ' characters</p>' +\n  '<p><strong>Short Script:</strong> ' + shortScript.length + ' characters</p>' +\n  '<hr style=\"border: none; border-top: 2px solid #667eea; margin: 30px 0;\">' +\n  '<h3 style=\"color: #333;\">📄 FULL SCRIPT</h3>' +\n  '<div style=\"background: white; padding: 20px; border-radius: 8px; border-left: 4px solid #667eea; white-space: pre-wrap; font-size: 16px; line-height: 1.8;\">' +\n  scriptContent.replace(/</g, '&lt;').replace(/>/g, '&gt;') +\n  '</div>' +\n  '<hr style=\"border: none; border-top: 2px solid #667eea; margin: 30px 0;\">' +\n  '<h3 style=\"color: #333;\">📱 SHORT SCRIPT (for Reels/Shorts)</h3>' +\n  '<div style=\"background: #fff3cd; padding: 15px; border-radius: 8px; border-left: 4px solid #667eea; white-space: pre-wrap; font-size: 16px; line-height: 1.8;\">' +\n  shortScript.replace(/</g, '&lt;').replace(/>/g, '&gt;') +\n  '</div>' +\n  '<hr style=\"border: none; border-top: 1px dashed #ccc; margin: 30px 0;\">' +\n  '<h3 style=\"color: #333;\">🚀 Actions</h3>' +\n  '<table style=\"width: 100%;\"><tr>' +\n  '<td style=\"text-align: center; padding: 10px;\">' +\n  '<a href=\"' + approveUrl + '\" style=\"display: inline-block; background: #28a745; color: white; padding: 15px 30px; border-radius: 8px; text-decoration: none; font-weight: bold; font-size: 16px;\">✅ Approve &amp; Generate Video</a>' +\n  '</td>' +\n  '<td style=\"text-align: center; padding: 10px;\">' +\n  '<a href=\"' + rejectUrl + '\" style=\"display: inline-block; background: #dc3545; color: white; padding: 15px 30px; border-radius: 8px; text-decoration: none; font-weight: bold; font-size: 16px;\">❌ Reject</a>' +\n  '</td>' +\n  '</tr></table>' +\n  '<p style=\"color: #666; font-size: 12px; margin-top: 20px;\"><strong>Files:</strong> <code>' + fullScriptPath + '</code></p>' +\n  '<div style=\"text-align: center; padding: 20px; color: #999; font-size: 12px;\">' +\n  '<p>Sent by OpenWork + n8n Workflow</p>' +\n  '<p><a href=\"https://ramkrishan.com\" style=\"color: #667eea;\">ramkrishan.com</a></p>' +\n  '</div>' +\n  '</body></html>';\n\nreturn [{ json: {\n  email_html,\n  scriptContent,\n  shortScript,\n  fullScriptPath\n}}];"
+      },
+      "id": "b6e4a282-92be-4de2-8eba-9f2bd283898f",
+      "name": "Parse & Save Scripts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [304, 80]
+    },
+    {
+      "parameters": {
+        "sendTo": "aiwithram@gmail.com",
+        "subject": "={{ '📝 Hindi Script Ready: ' + $json.topic }}",
+        "message": "={{ $json.email_html }}",
+        "options": {}
+      },
+      "id": "c505d61f-5585-41ad-93d7-2cd49184debe",
+      "name": "Send Scripts Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [512, 80],
+      "webhookId": "scripts-email",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "uWY4p3UqCaGMWNtq",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "options": {}
+      },
+      "id": "3cc16c85-43bc-4a13-9cdf-bf5e4a9c9776",
+      "name": "Wait for Approval",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [704, 80],
+      "webhookId": "wait-approval"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Check the approval decision from webhook URL\nconst webhookPath = $input.first().json.query?.action || \n                    $input.first().json.body?.action ||\n                    $execution.resumeData?.path || 'approve';\n\nconst approved = !webhookPath.includes('reject');\nconst d = $input.first().json;\n\nconsole.log('Decision received:', approved ? 'APPROVED' : 'REJECTED');\nconsole.log('Webhook path:', webhookPath);\n\nreturn [{ json: {\n  ...d,\n  approved: approved,\n  decision_made_at: new Date().toISOString(),\n  webhook_path: webhookPath\n}}];"
+      },
+      "id": "8367d287-eb3e-4374-a0fa-87e7606322eb",
+      "name": "Check Decision",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [896, 80]
+    },
+    {
+      "parameters": {
+        "jsCode": "const { execSync } = require('child_process');\nconst fs = require('fs');\nconst d = $input.first().json;\n\nconst shortDir = d.output_dir_short;\n\nif (fs.existsSync(shortDir)) {\n  fs.rmSync(shortDir, { recursive: true, force: true });\n}\n\n// Write short article\nconst shortContent = Buffer.from(d.short_b64, 'base64').toString('utf8');\nfs.writeFileSync(d.short_article_path, shortContent, 'utf8');\n\n// Background image\nconst bgImagePath = d.bg_image_path || '/Users/ramdudeja/Desktop/Claud_work_Folder/image.jpeg';\n\n// Run v6 generator\nconst cmd = [\n  'export PATH=/opt/homebrew/bin:/usr/local/bin:$PATH',\n  '&& cd /Users/ramdudeja/Desktop/Hindi-video-generator',\n  '&& python3 generate_video.py',\n  '--article \"' + d.short_article_path + '\"',\n  '--output-dir \"' + d.output_dir_short + '\"',\n  '--bg-image \"' + bgImagePath + '\"',\n  '--short',\n  '--crf 22',\n  '2>&1'\n].join(' ');\n\nconsole.log('Running short video generator v12 (no chars)...');\n\nlet output;\ntry {\n  output = execSync(cmd, { encoding: 'utf8', timeout: 300000, maxBuffer: 20*1024*1024 });\n} catch(e) {\n  output = (e.stdout || '') + '\\nERROR: ' + e.message;\n}\n\nreturn [{ json: { ...d, stdout: output, short_gen_log: output } }];"
+      },
+      "id": "2d22a4ba-7764-4bcb-afe7-057749274b8b",
+      "name": "Generate Short Video",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [336, 352]
+    },
+    {
+      "parameters": {
+        "jsCode": "const mainLog  = $('Generate Main Video').first().json.main_gen_log  || '';\nconst shortLog = $('Generate Short Video').first().json.short_gen_log || '';\nconst d        = $('Prepare Video Paths').first().json;\n\nconst mainOk  = mainLog.includes('Video ready')  && !mainLog.includes('[ERROR]');\nconst shortOk = shortLog.includes('Video ready') && !shortLog.includes('[ERROR]');\n\nif (!mainOk)  throw new Error('Main video generation failed.\\n\\nLog:\\n' + mainLog);\nif (!shortOk) throw new Error('Short video generation failed.\\n\\nLog:\\n' + shortLog);\n\nreturn [{ json: {\n  ...d,\n  main_video_ok:  true,\n  short_video_ok: true,\n  main_gen_log:   mainLog.slice(-500),\n  short_gen_log:  shortLog.slice(-500)\n}}];"
+      },
+      "id": "03f5c297-086c-4676-89c8-958036ad9652",
+      "name": "Verify Videos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [496, 336]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Sequential uploads: both Main and Short Drive uploads are done before this runs\nconst d = $('Verify Videos').first().json;\nconst mainDriveId  = $('Upload Main Video to Drive').first().json.id  || '';\nconst shortDriveId = $('Upload Short Video to Drive').first().json.id || '';\nconst mainLink  = mainDriveId  ? `https://drive.google.com/file/d/${mainDriveId}/view`  : '(not uploaded)';\nconst shortLink = shortDriveId ? `https://drive.google.com/file/d/${shortDriveId}/view` : '(not uploaded)';\nreturn [{ json: { ...d, drive_main_link: mainLink, drive_short_link: shortLink, drive_main_id: mainDriveId, drive_short_id: shortDriveId }}];"
+      },
+      "id": "edb88d1a-088b-44e8-b94d-ac6511c041ee",
+      "name": "Collect Drive Links",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1392, 336]
+    },
+    {
+      "parameters": {
+        "sendTo": "aiwithram@gmail.com",
+        "subject": "=✅ Approval Needed: {{ $json.topic_title }}",
+        "message": "=<html><body style='font-family:Arial,sans-serif;max-width:700px;margin:0 auto;'>\n<h2 style='color:#1a1a6e;'>📋 Content Ready for Approval</h2>\n<p><strong>Topic:</strong> {{ $json.topic_title }}</p>\n<p><strong>Generated:</strong> {{ $json.generated_at }}</p>\n<hr/>\n<h3>📝 Blog Post Preview</h3>\n<p><strong>Title:</strong> {{ $json.blog_title }}</p>\n<p><strong>Meta:</strong> {{ $json.blog_meta_description }}</p>\n<p><strong>Category:</strong> {{ $json.category }} | <strong>Tags:</strong> {{ $json.tags.join(', ') }}</p>\n<hr/>\n<h3>🎬 YouTube Videos</h3>\n<p><strong>Title:</strong> {{ $json.youtube_title }}</p>\n<p>▶ <a href='{{ $json.drive_main_link }}'>Preview Main Video on Drive</a></p>\n<p>▶ <a href='{{ $json.drive_short_link }}'>Preview Short Video on Drive</a></p>\n<hr/>\n<h3>🚀 Actions</h3>\n<table><tr>\n<td style='padding:8px;'><a href='{{ $execution.resumeUrl }}?action=approve' style='background:#28a745;color:white;padding:12px 24px;border-radius:4px;text-decoration:none;font-weight:bold;'>✅ APPROVE &amp; PUBLISH</a></td>\n<td style='padding:8px;'><a href='{{ $execution.resumeUrl }}?action=reject' style='background:#dc3545;color:white;padding:12px 24px;border-radius:4px;text-decoration:none;font-weight:bold;'>❌ REJECT</a></td>\n</tr></table>\n<p style='color:#888;font-size:12px;'>Workflow waits up to 48 hours for your response.</p>\n</body></html>",
+        "options": {}
+      },
+      "id": "855ad456-fc96-4b4b-953d-d8d8153016d9",
+      "name": "Send Approval Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [1552, 336],
+      "webhookId": "38346992-e140-4efc-bab8-d73e2ce7184d",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "uWY4p3UqCaGMWNtq",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.approved }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              },
+              "id": "827920ab-9273-453d-a901-258a551c9cac"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {
+          "looseTypeValidation": true
+        }
+      },
+      "id": "59bedb7a-1a91-4c39-a09b-6aea2452b3cc",
+      "name": "Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [2112, 336]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://ramkrishan.com/wp-json/wp/v2/posts",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "title",
+              "value": "={{ $json.blog_title }}"
+            },
+            {
+              "name": "content",
+              "value": "={{ $json.blog_content_html }}"
+            },
+            {
+              "name": "status",
+              "value": "publish"
+            },
+            {
+              "name": "excerpt",
+              "value": "={{ $json.blog_meta_description }}"
+            },
+            {
+              "name": "slug",
+              "value": "={{ $json.slug_hint }}"
+            },
+            {
+              "name": "categories",
+              "value": "={{ [75] }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "24473327-817c-4ad2-bfc1-ebd204197687",
+      "name": "Publish to WordPress",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [96, 528],
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "Q4cEri3XR4LeM8La",
+          "name": "WordPress ramkrishan"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE published_topics SET\n  wordpress_post_id = '{{ $('Publish to WordPress').first().json.id }}',\n  youtube_main_id   = '{{ $('Upload Main to YouTube').first().json.id }}',\n  youtube_short_id  = '{{ $('Upload Short to YouTube').first().json.id }}',\n  published_at      = NOW()\nWHERE id = {{ $('Check New Topic').first().json.topic_id }};",
+        "options": {}
+      },
+      "id": "3c3352d0-7420-48a0-ad39-aa139351f648",
+      "name": "Update DB — Published",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [1344, 992],
+      "credentials": {
+        "postgres": {
+          "id": "eJTHGOLhh8QGgX5o",
+          "name": "Postgres account 4"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "aiwithram@gmail.com",
+        "subject": "=🎉 Published: {{ $json.topic_title }}",
+        "message": "=<html><body style='font-family:Arial,sans-serif;'>\n<h2 style='color:#28a745;'>✅ Content Published Successfully!</h2>\n<p><strong>Topic:</strong> {{ $json.topic_title }}</p>\n<p><strong>Blog Post:</strong> <a href='{{ $('Publish to WordPress').first().json.link }}'>View on ramkrishan.com</a></p>\n<p><strong>YouTube Main:</strong> <a href='https://youtube.com/watch?v={{ $('Upload Main to YouTube').first().json.id }}'>Watch on YouTube</a></p>\n<p><strong>YouTube Short:</strong> <a href='https://youtube.com/watch?v={{ $('Upload Short to YouTube').first().json.id }}'>Watch Short</a></p>\n<p style='color:#888;font-size:12px;'>Published at: {{ new Date().toISOString() }}</p>\n</body></html>",
+        "options": {}
+      },
+      "id": "8d09bf13-7af3-4628-aee1-90257180e3e4",
+      "name": "Send Success Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [1920, 528],
+      "webhookId": "0ec06fb4-2cda-4364-9d69-dacad9cad12f",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "uWY4p3UqCaGMWNtq",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "aiwithram@gmail.com",
+        "subject": "=❌ Rejected: {{ $json.topic_title }}",
+        "message": "=<html><body><h2 style='color:#dc3545;'>❌ Content Rejected</h2><p>The content for <strong>{{ $json.topic_title }}</strong> was rejected and will not be published.</p></body></html>",
+        "options": {}
+      },
+      "id": "c338f8b2-7f80-472b-bea1-cec45e86c724",
+      "name": "Send Reject Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [2336, 352],
+      "webhookId": "e0c604a7-1beb-402e-9d8d-2f6214432b49",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "uWY4p3UqCaGMWNtq",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "name": "={{ $('Verify Videos').first().json.topic_title + ' - Main Video.mp4' }}",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive",
+          "cachedResultName": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "root",
+          "cachedResultName": "/ (root)"
+        },
+        "options": {}
+      },
+      "id": "7bf6960c-54d2-4bba-8ad6-fdf7ab08fab3",
+      "name": "Upload Main Video to Drive",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [848, 336],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "N0rFWHuCBTLi5onz",
+          "name": "Google Drive Ram"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "name": "={{ $('Verify Videos').first().json.topic_title + ' - Short.mp4' }}",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive",
+          "cachedResultName": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "root",
+          "cachedResultName": "/ (root)"
+        },
+        "options": {}
+      },
+      "id": "7e270880-84b9-4836-ae65-ad54431710f1",
+      "name": "Upload Short Video to Drive",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [1184, 336],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "N0rFWHuCBTLi5onz",
+          "name": "Google Drive Ram"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "video",
+        "operation": "upload",
+        "title": "={{ $('Parse Sarvam Response').first().json.youtube_title }}",
+        "regionCode": "IN",
+        "categoryId": "22",
+        "options": {
+          "tags": "={{ $('Parse Sarvam Response').first().json.tags.join(',') }}"
+        }
+      },
+      "id": "1219b797-daa9-4862-bd10-396a9f8fa50e",
+      "name": "Upload Main to YouTube",
+      "type": "n8n-nodes-base.youTube",
+      "typeVersion": 1,
+      "position": [688, 528],
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "B7A7hz5Qv3i74xVU",
+          "name": "YouTube Ram"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "video",
+        "operation": "upload",
+        "title": "={{ '#Shorts ' + $('Parse Sarvam Response').first().json.youtube_title.substring(0,85) }}",
+        "regionCode": "IN",
+        "categoryId": "22",
+        "options": {
+          "tags": "={{ ($('Parse Sarvam Response').first().json.tags.concat(['shorts','banking','cybercrime'])).join(',') }}"
+        }
+      },
+      "id": "0cea0c67-ad3a-45cc-bfc7-c8e73ccb2cee",
+      "name": "Upload Short to YouTube",
+      "type": "n8n-nodes-base.youTube",
+      "typeVersion": 1,
+      "position": [1344, 528],
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "B7A7hz5Qv3i74xVU",
+          "name": "YouTube Ram"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $input.first().json;\nconst topicId = d.topic_id || Date.now();\n\nconst rawScript = (d.youtube_script || '').trim();\nconst shortScript = (d.short_script || d.youtube_script || '').trim();\n\nconst mainContent = rawScript.length > 100 ? rawScript : (d.blog_content_html || '').replace(/<[^>]+>/g, ' ').trim();\nconst shortContent = shortScript.length > 50 ? shortScript : mainContent.substring(0, 500);\n\n// Use local background image\nconst bgImagePath = '/Users/ramdudeja/Desktop/Hindi-video-generator/image_rk.png';\n\nfunction formatArticle(text, isShort) {\n  if (!text || text.length < 50) {\n    return `# ${d.topic_title}\\n\\nContent not available.`;\n  }\n  \n  const paragraphs = text.split(/\\n{2,}|\\n(?=[A-Zअ-झ])/).filter(p => p.trim().length > 30);\n  \n  let article = `# ${d.topic_title}\\n\\n`;\n  \n  if (paragraphs.length === 0) {\n    const sentences = text.match(/[^।.!?]+[।.!?]+/g) || [text];\n    const sectionSize = Math.ceil(sentences.length / 4);\n    \n    for (let i = 0; i < sentences.length; i += sectionSize) {\n      const sectionSentences = sentences.slice(i, i + sectionSize).join(' ');\n      const sectionNum = Math.floor(i / sectionSize) + 1;\n      const sectionTitles = ['परिचय और शुरुआत', 'मुख्य विवरण', 'विस्तृत जानकारी', 'सारांश'];\n      article += `## ${sectionTitles[sectionNum - 1] || 'भाग ' + sectionNum}\\n\\n${sectionSentences.trim()}\\n\\n`;\n    }\n  } else {\n    paragraphs.forEach((p, i) => {\n      p = p.trim();\n      if (p.length > 30) {\n        article += `## अनुभाग ${i + 1}\\n\\n${p}\\n\\n`;\n      }\n    });\n  }\n  \n  article += `\\n---\\n ramkrishan.com`;\n  return article;\n}\n\nconst articleMarkdown = formatArticle(mainContent, false);\nconst shortMarkdown = formatArticle(shortContent, true);\n\nconst base = '/Users/ramdudeja/Desktop/Hindi-video-generator';\nconst articlePath = `${base}/rk_article_${topicId}.md`;\nconst shortArticlePath = `${base}/rk_article_${topicId}_short.md`;\nconst outputDir = `${base}/output_${topicId}`;\n\nconst articleB64 = Buffer.from(articleMarkdown, 'utf8').toString('base64');\nconst shortB64 = Buffer.from(shortMarkdown, 'utf8').toString('base64');\n\nreturn [{ json: {\n  ...d,\n  article_path: articlePath,\n  short_article_path: shortArticlePath,\n  output_dir_main: outputDir,\n  output_dir_short: outputDir + '_short',\n  video_main_path: outputDir + '/final_video.mp4',\n  video_short_path: outputDir + '_short/final_video.mp4',\n  article_b64: articleB64,\n  short_b64: shortB64,\n  bg_image_path: bgImagePath\n}}];"
+      },
+      "id": "39484cf8-f724-479a-a1b9-e954bfc85374",
+      "name": "Prepare Video Paths",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-16, 352]
+    },
+    {
+      "parameters": {
+        "jsCode": "const fs = require('fs');\nconst d  = $('Verify Videos').first().json;\nconst filePath = d.video_main_path;\n\nlet fileBuffer;\ntry {\n  fileBuffer = fs.readFileSync(filePath);\n} catch(e) {\n  throw new Error('main_video: could not read file at ' + filePath + ' — ' + e.message);\n}\n\nreturn [{\n  json: d,\n  binary: {\n    data: {\n      data:          fileBuffer.toString('base64'),\n      mimeType:      'video/mp4',\n      fileName:      'main_video.mp4',\n      fileExtension: 'mp4'\n    }\n  }\n}];"
+      },
+      "id": "a07c3936-47e3-41ef-a96c-0a4de34fff19",
+      "name": "Read Main Video Binary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [672, 336]
+    },
+    {
+      "parameters": {
+        "jsCode": "const fs = require('fs');\nconst d  = $('Verify Videos').first().json;\nconst filePath = d.video_short_path;\n\nlet fileBuffer;\ntry {\n  fileBuffer = fs.readFileSync(filePath);\n} catch(e) {\n  throw new Error('short_video: could not read file at ' + filePath + ' — ' + e.message);\n}\n\nreturn [{\n  json: d,\n  binary: {\n    data: {\n      data:          fileBuffer.toString('base64'),\n      mimeType:      'video/mp4',\n      fileName:      'short_video.mp4',\n      fileExtension: 'mp4'\n    }\n  }\n}];"
+      },
+      "id": "38833f93-a773-4979-b02a-ef74e2361be4",
+      "name": "Read Short Video Binary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1008, 336]
+    },
+    {
+      "parameters": {
+        "jsCode": "const fs = require('fs');\nconst d  = $('Verify Videos').first().json;\nconst filePath = d.video_main_path;\n\nlet fileBuffer;\ntry {\n  fileBuffer = fs.readFileSync(filePath);\n} catch(e) {\n  throw new Error('main_video: could not read file at ' + filePath + ' — ' + e.message);\n}\n\nreturn [{\n  json: d,\n  binary: {\n    data: {\n      data:          fileBuffer.toString('base64'),\n      mimeType:      'video/mp4',\n      fileName:      'main_video.mp4',\n      fileExtension: 'mp4'\n    }\n  }\n}];"
+      },
+      "id": "0b5ac669-a923-4667-9c31-7d7007eba1dc",
+      "name": "Read Main Video For YouTube",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [496, 528]
+    },
+    {
+      "parameters": {
+        "jsCode": "const fs = require('fs');\nconst d  = $('Verify Videos').first().json;\nconst filePath = d.video_short_path;\n\nlet fileBuffer;\ntry {\n  fileBuffer = fs.readFileSync(filePath);\n} catch(e) {\n  throw new Error('short_video: could not read file at ' + filePath + ' — ' + e.message);\n}\n\nreturn [{\n  json: d,\n  binary: {\n    data: {\n      data:          fileBuffer.toString('base64'),\n      mimeType:      'video/mp4',\n      fileName:      'short_video.mp4',\n      fileExtension: 'mp4'\n    }\n  }\n}];"
+      },
+      "id": "6c43fdbf-652f-41e0-a578-6eaa12854ec7",
+      "name": "Read Short Video For YouTube",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1168, 528]
+    },
+    {
+      "parameters": {
+        "url": "https://ramkrishan.com/wp-json/wp/v2/posts?categories=75&per_page=100&orderby=date&order=desc",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [288, 528],
+      "id": "634ad1fb-d41d-4ef4-a1c3-680b9ff3cd77",
+      "name": "HTTP Request",
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "Q4cEri3XR4LeM8La",
+          "name": "WordPress ramkrishan"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nconst topicTitle = item.topic_title;\nconst topicDesc  = item.topic_description || '';\nconst topicLink  = item.topic_link || '';\n\nconst systemPrompt = 'You are Ram Krishan Dudeja, retired SBI AGM (Vigilance), 39 years banking experience. Write authoritative Hindi banking safety content for ramkrishan.com.';\n\nconst scriptPrompt = 'Topic: ' + topicTitle + '\\nSource: ' + topicLink + '\\nContext: ' + topicDesc + '\\n\\nWrite a COMPLETE spoken Hindi script as Ram Krishan Dudeja. AT LEAST 700 WORDS. Write ONLY the spoken script as natural Hindi paragraphs — no section headers, no JSON, no delimiters, no labels. Just flowing spoken Hindi as if talking to camera.';\n\nconst metaPrompt = 'Topic: ' + topicTitle + '\\nSource: ' + topicLink + '\\nContext: ' + topicDesc + '\\n\\nOutput ONLY raw JSON (no markdown, no backticks, no explanation). All text in Hindi except technical terms.';\n\nreturn [{ json: {\n  topic_id:         item.topic_id,\n  topic_title:      item.topic_title,\n  system_prompt:    systemPrompt,\n  user_prompt:      scriptPrompt,\n  meta_user_prompt: metaPrompt\n}}];"
+      },
+      "id": "fb99ef19-0b56-4311-9607-89612b3c702f",
+      "name": "Build Sarvam Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1264, 96]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Input: Call Sarvam Meta response (JSON metadata)\n// Script: from Edit Fields node (contains original Call Sarvam AI response)\nconst metaRaw    = $input.first().json.choices[0].message.content;\nconst topicId    = $('Edit Fields').first().json.topic_id   || null;\nconst topicTitle = $('Edit Fields').first().json.topic_title || 'Banking Alert';\nconst scriptRaw  = $('Edit Fields').first().json.choices[0].message.content;\n\nfunction stripCodeFences(text) {\n  const t = text.trim();\n  if (!t.startsWith('`')) return t;\n  const firstNewline = t.indexOf('\\n');\n  const lastFence    = t.lastIndexOf('```');\n  if (firstNewline > 0 && lastFence > firstNewline) {\n    return t.substring(firstNewline + 1, lastFence).trim();\n  }\n  return t;\n}\n\nfunction repairHtml(html) {\n  if (!html || typeof html !== 'string') return html;\n  return html.replace(/&(?!(amp|lt|gt|quot|#\\d+);)/g, '&amp;');\n}\n\n// Extract script from scriptRaw\nlet youtubeScript = '';\nconst scriptStripped = scriptRaw.replace(/<think>[\\s\\S]*?<\\/think>/g, '').trim();\nconst startMarker = '===SCRIPT_START===';\nconst endMarker   = '===SCRIPT_END===';\nconst startIdx = scriptStripped.indexOf(startMarker);\nconst endIdx   = scriptStripped.indexOf(endMarker);\n\nif (startIdx !== -1 && endIdx !== -1 && endIdx > startIdx) {\n  youtubeScript = scriptStripped.substring(startIdx + startMarker.length, endIdx).trim();\n} else if (startIdx !== -1) {\n  youtubeScript = scriptStripped.substring(startIdx + startMarker.length).trim();\n} else {\n  youtubeScript = scriptStripped;\n}\n\n// Parse JSON from metaRaw\nlet jsonRaw = metaRaw.replace(/<think>[\\s\\S]*?<\\/think>/g, '').trim();\njsonRaw = stripCodeFences(jsonRaw);\nconst firstBrace = jsonRaw.indexOf('{');\nconst lastBrace  = jsonRaw.lastIndexOf('}');\nlet parsed = {};\nif (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {\n  const candidate = jsonRaw.substring(firstBrace, lastBrace + 1);\n  try { parsed = JSON.parse(candidate); }\n  catch (e1) {\n    try { parsed = JSON.parse(candidate.replace(/,\\s*}/g, '}').replace(/,\\s*]/g, ']')); }\n    catch (e2) { parsed = {}; }\n  }\n}\n\nif (parsed.blog_content_html) parsed.blog_content_html = repairHtml(parsed.blog_content_html);\n\nconst tags = Array.isArray(parsed.tags) ? parsed.tags\n  : typeof parsed.tags === 'string' ? parsed.tags.split(',').map(t => t.trim())\n  : ['banking fraud','cyber crime','India'];\n\nreturn [{\n  json: {\n    topic_id:              topicId,\n    topic_title:           topicTitle,\n    blog_title:            parsed.blog_title            || topicTitle,\n    blog_meta_description: parsed.blog_meta_description || '',\n    blog_content_html:     parsed.blog_content_html     || '',\n    youtube_title:         parsed.youtube_title         || topicTitle,\n    youtube_script:        youtubeScript,\n    short_script:          parsed.short_script          || '',\n    tags,\n    category:              parsed.category              || 'Banking Fraud',\n    slug_hint:             parsed.slug_hint             || '',\n    _script_word_count:    youtubeScript.trim().split(/\\s+/).filter(w => w.length > 0).length\n  }\n}];"
+      },
+      "id": "c5c2f4e5-1b66-4c17-bae3-8dc71b49d559",
+      "name": "Parse Sarvam Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2144, 96]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "topic_id_field",
+              "name": "topic_id",
+              "value": "={{ $('Build Sarvam Prompt').first().json.topic_id }}",
+              "type": "number"
+            },
+            {
+              "id": "topic_title_field",
+              "name": "topic_title",
+              "value": "={{ $('Build Sarvam Prompt').first().json.topic_title }}",
+              "type": "string"
+            },
+            {
+              "id": "system_prompt_fld",
+              "name": "system_prompt",
+              "value": "={{ $('Build Sarvam Prompt').first().json.system_prompt }}",
+              "type": "string"
+            },
+            {
+              "id": "meta_prompt_field",
+              "name": "meta_user_prompt",
+              "value": "={{ $('Build Sarvam Prompt').first().json.meta_user_prompt }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1696, 96],
+      "id": "bd25b3de-8798-444c-a6a8-cc9fccb87c7d",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.sarvam.ai/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({ model: 'sarvam-m', max_tokens: 2048, temperature: 0.3, messages: [{ role: 'system', content: $json.system_prompt }, { role: 'user', content: $json.meta_user_prompt }] }) }}",
+        "options": {}
+      },
+      "id": "976c42e0-f84b-4537-b8a7-0134e3a1d2cb",
+      "name": "Call Sarvam Meta",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1920, 96],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "1Zd1ccvhpmoCec7R",
+          "name": "Header Auth account"
+        },
+        "httpBearerAuth": {
+          "id": "fFO5hVaVF8bAW9x0",
+          "name": "Sarvam_AI_API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Determine approve or reject from the webhook path\nconst webhookPath = $input.first().json.query?.action || \n                    $input.first().json.body?.action ||\n                    $execution.resumeData?.path || 'approve';\nconst approved = !webhookPath.includes('reject');\nreturn [{ json: { ...$('Collect Drive Links').first().json, approved, webhook_path: webhookPath }}];"
+      },
+      "id": "354255f2-1bec-4557-9038-0b423453de76",
+      "name": "Check Decision1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1936, 336]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.sarvam.ai/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({ model: 'sarvam-m', max_tokens: 6000, temperature: 0.7, messages: [{ role: 'system', content: $json.system_prompt }, { role: 'user', content: $json.user_prompt }] }) }}",
+        "options": {
+          "response": {
+            "response": {}
+          },
+          "timeout": 120000
+        }
+      },
+      "id": "74beac70-f155-4b5e-b473-1b376ef8e4e6",
+      "name": "Call Sarvam AI1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1488, 96],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "1Zd1ccvhpmoCec7R",
+          "name": "Header Auth account"
+        },
+        "httpBearerAuth": {
+          "id": "fFO5hVaVF8bAW9x0",
+          "name": "Sarvam_AI_API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.approved }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              },
+              "id": "827920ab-9273-453d-a901-258a551c9cac"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {
+          "looseTypeValidation": true
+        }
+      },
+      "id": "93375ec2-339a-4581-a06c-41aab4219e1a",
+      "name": "Approved?1",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1072, 80]
+    },
+    {
+      "parameters": {
+        "sendTo": "aiwithram@gmail.com",
+        "subject": "=❌ Rejected: {{ $json.topic_title }}",
+        "message": "=<html><body><h2 style='color:#dc3545;'>❌ Content Rejected</h2><p>The content for <strong>{{ $json.topic_title }}</strong> was rejected and will not be published.</p></body></html>",
+        "options": {}
+      },
+      "id": "9e71db62-7ce0-46e9-b99a-57ab5f55bb24",
+      "name": "Send Reject Email1",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [1280, -128],
+      "webhookId": "e0c604a7-1beb-402e-9d8d-2f6214432b49",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "uWY4p3UqCaGMWNtq",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const fs = require('fs');\n\n// Handle both field names n8n YouTube node may return\nconst videoId = $input.first().json.id || $input.first().json.uploadId;\n\nif (!videoId) {\n  const fields = Object.keys($input.first().json).join(', ');\n  throw new Error('No video ID found. Available fields: ' + fields);\n}\n\nconst thumbnailPath = '/Users/ramdudeja/Downloads/thumbnail1_small.jpg';\n\nlet fileBuffer;\ntry {\n  fileBuffer = fs.readFileSync(thumbnailPath);\n} catch(e) {\n  throw new Error('Thumbnail not found at: ' + thumbnailPath);\n}\n\nreturn [{\n  json: {\n    videoId,\n    fileName: 'thumbnail1_small.jpg',\n    mimeType: 'image/jpeg'\n  },\n  binary: {\n    thumbnail: {\n      data: fileBuffer.toString('base64'),\n      mimeType: 'image/jpeg',\n      fileName: 'thumbnail1_small.jpg',\n      fileExtension: 'jpg'\n    }\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [832, 528],
+      "id": "17a6256e-fe95-42c2-9727-7c2db1282667",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://www.googleapis.com/upload/youtube/v3/thumbnails/set",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "youTubeOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "videoId",
+              "value": "={{ $json.videoId }}"
+            },
+            {
+              "name": "uploadType",
+              "value": "media"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "thumbnail",
+        "options": {}
+      },
+      "id": "f9a53ada-dac8-4005-844f-d8a9ccea197f",
+      "name": "Set Main Video Thumbnail",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [992, 528],
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "B7A7hz5Qv3i74xVU",
+          "name": "YouTube Ram"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const fs = require('fs');\n\n// Handle both field names n8n YouTube node may return\nconst videoId = $input.first().json.id || $input.first().json.uploadId;\n\nif (!videoId) {\n  const fields = Object.keys($input.first().json).join(', ');\n  throw new Error('No video ID found. Available fields: ' + fields);\n}\n\nconst thumbnailPath = '/Users/ramdudeja/Downloads/thumbnail1_small.jpg';\n\nlet fileBuffer;\ntry {\n  fileBuffer = fs.readFileSync(thumbnailPath);\n} catch(e) {\n  throw new Error('Thumbnail not found at: ' + thumbnailPath);\n}\n\nreturn [{\n  json: { videoId, ...$input.first().json },\n  binary: {\n    thumbnail: {\n      data: fileBuffer.toString('base64'),\n      mimeType: 'image/jpeg',\n      fileName: 'thumbnail1_small.jpg',\n      fileExtension: 'jpg'\n    }\n  }\n}];"
+      },
+      "id": "7bb66a35-a30a-465e-bdf3-b133a60466d3",
+      "name": "Read Short Thumbnail",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1552, 528]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://www.googleapis.com/upload/youtube/v3/thumbnails/set",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "youTubeOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "videoId",
+              "value": "={{ $json.videoId }}"
+            },
+            {
+              "name": "uploadType",
+              "value": "media"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "thumbnail",
+        "options": {}
+      },
+      "id": "f6763140-9720-4e5d-8000-dc42124562de",
+      "name": "Set Short Video Thumbnail",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1744, 528],
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "B7A7hz5Qv3i74xVU",
+          "name": "YouTube Ram"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const { execSync } = require('child_process');\nconst fs = require('fs');\nconst d = $input.first().json;\n\nconst outputDir = d.output_dir_main;\n\n// Force delete old output\nif (fs.existsSync(outputDir)) {\n  fs.rmSync(outputDir, { recursive: true, force: true });\n  console.log('Deleted old output:', outputDir);\n}\n\n// Write article file\nconst articleContent = Buffer.from(d.article_b64, 'base64').toString('utf8');\nfs.writeFileSync(d.article_path, articleContent, 'utf8');\nconsole.log('Article written:', d.article_path, '-', articleContent.length, 'chars');\n\n// Background image\nconst bgImagePath = d.bg_image_path || '/Users/ramdudeja/Desktop/Claud_work_Folder/image.jpeg';\nconsole.log('Using background image:', bgImagePath);\n\n// Run v6 generator\nconst cmd = [\n  'export PATH=/opt/homebrew/bin:/usr/local/bin:$PATH',\n  '&& cd /Users/ramdudeja/Desktop/Hindi-video-generator',\n  '&& python3 generate_video.py',\n  '--article \"' + d.article_path + '\"',\n  '--output-dir \"' + d.output_dir_main + '\"',\n  '--bg-image \"' + bgImagePath + '\"',\n  '--crf 20',\n  '2>&1'\n].join(' ');\n\nconsole.log('Running video generator v12 (no chars)...');\n\nlet output;\ntry {\n  output = execSync(cmd, { encoding: 'utf8', timeout: 900000, maxBuffer: 50*1024*1024 });\n  console.log('Output:', output.substring(0, 3000));\n} catch(e) {\n  output = (e.stdout || '') + '\\nSTDERR: ' + (e.stderr || '') + '\\nERROR: ' + e.message;\n  console.error('Error:', output.substring(0, 3000));\n}\n\nreturn [{ json: { ...d, stdout: output, main_gen_log: output } }];"
+      },
+      "id": "76852add-9a10-4099-b478-135138d7fd66",
+      "name": "Generate Main Video",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [160, 352]
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "options": {}
+      },
+      "id": "cacfba24-006c-4585-9d58-dd4c23604437",
+      "name": "Wait for Approval1",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [1728, 336],
+      "webhookId": "f339225d-c86e-4272-9a85-c9720e9acfc8"
+    }
+  ],
+  "connections": {
+    "Content Idea Form": {
+      "main": [[{"node": "Build Sarvam Prompts", "type": "main", "index": 0}]]
+    },
+    "Build Sarvam Prompts": {
+      "main": [[{"node": "Call Sarvam AI", "type": "main", "index": 0}]]
+    },
+    "Call Sarvam AI": {
+      "main": [[{"node": "Parse & Save Scripts", "type": "main", "index": 0}]]
+    },
+    "Parse & Save Scripts": {
+      "main": [[{"node": "Send Scripts Email", "type": "main", "index": 0}]]
+    },
+    "Send Scripts Email": {
+      "main": [[{"node": "Wait for Approval", "type": "main", "index": 0}]]
+    },
+    "Wait for Approval": {
+      "main": [[{"node": "Check Decision", "type": "main", "index": 0}]]
+    },
+    "Check Decision": {
+      "main": [[{"node": "Approved?1", "type": "main", "index": 0}]]
+    },
+    "Generate Short Video": {
+      "main": [[{"node": "Verify Videos", "type": "main", "index": 0}]]
+    },
+    "Verify Videos": {
+      "main": [[{"node": "Read Main Video Binary", "type": "main", "index": 0}]]
+    },
+    "Collect Drive Links": {
+      "main": [[{"node": "Send Approval Email", "type": "main", "index": 0}]]
+    },
+    "Send Approval Email": {
+      "main": [[{"node": "Wait for Approval1", "type": "main", "index": 0}]]
+    },
+    "Approved?": {
+      "main": [
+        [{"node": "Publish to WordPress", "type": "main", "index": 0}],
+        [{"node": "Send Reject Email", "type": "main", "index": 0}]
+      ]
+    },
+    "Publish to WordPress": {
+      "main": [[{"node": "HTTP Request", "type": "main", "index": 0}]]
+    },
+    "Upload Main Video to Drive": {
+      "main": [[{"node": "Read Short Video Binary", "type": "main", "index": 0}]]
+    },
+    "Upload Short Video to Drive": {
+      "main": [[{"node": "Collect Drive Links", "type": "main", "index": 0}]]
+    },
+    "Upload Main to YouTube": {
+      "main": [[{"node": "Code in JavaScript", "type": "main", "index": 0}]]
+    },
+    "Upload Short to YouTube": {
+      "main": [[{"node": "Read Short Thumbnail", "type": "main", "index": 0}]]
+    },
+    "Prepare Video Paths": {
+      "main": [[{"node": "Generate Main Video", "type": "main", "index": 0}]]
+    },
+    "Read Main Video Binary": {
+      "main": [[{"node": "Upload Main Video to Drive", "type": "main", "index": 0}]]
+    },
+    "Read Short Video Binary": {
+      "main": [[{"node": "Upload Short Video to Drive", "type": "main", "index": 0}]]
+    },
+    "Read Main Video For YouTube": {
+      "main": [[{"node": "Upload Main to YouTube", "type": "main", "index": 0}]]
+    },
+    "Read Short Video For YouTube": {
+      "main": [[{"node": "Upload Short to YouTube", "type": "main", "index": 0}]]
+    },
+    "HTTP Request": {
+      "main": [[{"node": "Read Main Video For YouTube", "type": "main", "index": 0}]]
+    },
+    "Build Sarvam Prompt": {
+      "main": [[{"node": "Call Sarvam AI1", "type": "main", "index": 0}]]
+    },
+    "Parse Sarvam Response": {
+      "main": [[{"node": "Prepare Video Paths", "type": "main", "index": 0}]]
+    },
+    "Edit Fields": {
+      "main": [[{"node": "Call Sarvam Meta", "type": "main", "index": 0}]]
+    },
+    "Call Sarvam Meta": {
+      "main": [[{"node": "Parse Sarvam Response", "type": "main", "index": 0}]]
+    },
+    "Check Decision1": {
+      "main": [[{"node": "Approved?", "type": "main", "index": 0}]]
+    },
+    "Call Sarvam AI1": {
+      "main": [[{"node": "Edit Fields", "type": "main", "index": 0}]]
+    },
+    "Approved?1": {
+      "main": [
+        [{"node": "Build Sarvam Prompt", "type": "main", "index": 0}],
+        [{"node": "Send Reject Email1", "type": "main", "index": 0}]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [[{"node": "Set Main Video Thumbnail", "type": "main", "index": 0}]]
+    },
+    "Set Main Video Thumbnail": {
+      "main": [[{"node": "Read Short Video For YouTube", "type": "main", "index": 0}]]
+    },
+    "Read Short Thumbnail": {
+      "main": [[{"node": "Set Short Video Thumbnail", "type": "main", "index": 0}]]
+    },
+    "Set Short Video Thumbnail": {
+      "main": [[{"node": "Send Success Email", "type": "main", "index": 0}]]
+    },
+    "Generate Main Video": {
+      "main": [[{"node": "Generate Short Video", "type": "main", "index": 0}]]
+    },
+    "Wait for Approval1": {
+      "main": [[{"node": "Check Decision1", "type": "main", "index": 0}]]
+    }
+  },
+  "pinData": {},
+  "meta": {
+    "instanceId": "c0bf29310e1e28c20b170e842a09c3302c78d05f4d68fb0c213f047fe22fc555"
+  }
+}
